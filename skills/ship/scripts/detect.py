@@ -56,6 +56,19 @@ def rel(root, p):
 URL_HOST = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://(?:.*@)?\[?([^\]/:?#@\s]*)")
 
 
+
+def clean_remote(url):
+    """Git remote URL with any query, fragment and userinfo removed (all forms)."""
+    url = re.split(r"[?#]", url, 1)[0]
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*://)(.*)$", url)
+    if m:
+        scheme, rest = m.groups()
+        authority, slash, path = rest.partition("/")
+        return scheme + authority.rsplit("@", 1)[-1] + slash + path
+    # scp-style [user@]host:path — drop the user part entirely
+    m = re.match(r"^[^/]*@([^@/:]+:.*)$", url)
+    return m.group(1) if m else url
+
 def host_of(url):
     m = URL_HOST.match(url)
     return m.group(1).lower() if m else None
@@ -156,6 +169,8 @@ def detect(root):
                         scripts = json.load(fh).get("scripts", {}) or {}
                 except (OSError, ValueError, AttributeError):
                     scripts = {}
+                if not isinstance(scripts, dict):
+                    scripts = {}
                 for name in scripts:
                     if re.search(r"deploy|migrat|release|db:push|db:deploy", name):
                         r["scripts"].append({"package": p, "script": name})
@@ -178,7 +193,7 @@ def detect(root):
     for line in remotes.splitlines():
         parts = line.split()
         if len(parts) >= 2 and parts[0] == "upstream":
-            r["upstream"] = re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://).*@", r"\1", parts[1])
+            r["upstream"] = clean_remote(parts[1])
             break
 
     if r["compose"]:

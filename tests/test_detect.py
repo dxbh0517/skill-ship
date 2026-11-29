@@ -156,6 +156,32 @@ class UpstreamTests(Fixture):
         self.assertNotIn("TOKEN123", run_cli(self.root))
         self.assertNotIn("TOKEN123", run_cli(self.root, "--json"))
 
+    def test_clean_remote_forms(self):
+        cases = {
+            "https://x-access-token:T1@github.com/org/app.git?token=Q1": "https://github.com/org/app.git",
+            "https://u:p@ss@github.com/org/app.git#frag": "https://github.com/org/app.git",
+            "ssh://git:T2@github.com/org/app.git": "ssh://github.com/org/app.git",
+            "secrettoken@github.com:org/app.git": "github.com:org/app.git",
+            "git@github.com:org/app.git": "github.com:org/app.git",
+            "https://github.com/org/app.git": "https://github.com/org/app.git",
+        }
+        for raw, want in cases.items():
+            self.assertEqual(detect.clean_remote(raw), want, raw)
+
+    def test_upstream_scp_and_query_secrets_never_printed(self):
+        git(self.root, "init", "-q")
+        git(self.root, "remote", "add", "upstream", "secrettoken@github.com:org/app.git")
+        for out in (run_cli(self.root), run_cli(self.root, "--json")):
+            self.assertNotIn("secrettoken", out)
+        git(self.root, "remote", "set-url", "upstream", "https://github.com/org/app.git?token=QUERYSECRET")
+        for out in (run_cli(self.root), run_cli(self.root, "--json")):
+            self.assertNotIn("QUERYSECRET", out)
+
+    def test_package_json_scripts_not_object(self):
+        with open(os.path.join(self.root, "package.json"), "w") as fh:
+            fh.write('{"scripts": "deploy"}')
+        self.assertEqual(detect.detect(self.root)["scripts"], [])
+
     def test_no_upstream(self):
         git(self.root, "init", "-q")
         git(self.root, "remote", "add", "origin", "https://github.com/me/app.git")
