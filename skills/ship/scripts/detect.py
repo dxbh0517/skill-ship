@@ -14,7 +14,6 @@ import os
 import re
 import subprocess
 import sys
-from urllib.parse import urlparse
 
 SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".venv", "venv",
              "__pycache__", ".turbo", ".vercel", "Pods", "DerivedData", ".astro"}
@@ -51,12 +50,22 @@ def rel(root, p):
     return os.path.relpath(p, root)
 
 
+# Host = text after the LAST "@" in the URL, up to ":", "/", "?" or "#".
+# urlparse splits at the first "/" or "#", so a password containing one of
+# those would make it report part of the credentials as the host.
+URL_HOST = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://(?:.*@)?\[?([^\]/:?#@\s]*)")
+
+
+def host_of(url):
+    m = URL_HOST.match(url)
+    return m.group(1).lower() if m else None
+
+
 def provider_for(url):
     if url.startswith("file:") or url.endswith(".db") or url.endswith(".sqlite"):
         return "SQLite (file)", "local"
-    try:
-        host = urlparse(url).hostname or ""
-    except ValueError:
+    host = host_of(url)
+    if host is None:
         return "unknown", "unparseable"
     if not host:
         return "unknown", "no host"
@@ -76,7 +85,8 @@ def db_targets(root):
                 continue
             path = os.path.join(dirpath, f)
             try:
-                lines = open(path, encoding="utf-8", errors="ignore").read().splitlines()
+                with open(path, encoding="utf-8", errors="ignore") as fh:
+                    lines = fh.read().splitlines()
             except OSError:
                 continue
             for line in lines:
@@ -133,10 +143,18 @@ def detect(root):
                 r["mobile"].append({"tool": "EAS", "file": p})
             if f == "Fastfile":
                 r["mobile"].append({"tool": "fastlane", "file": p})
+            if f in ("build.gradle", "build.gradle.kts"):
+                try:
+                    with open(os.path.join(dirpath, f), encoding="utf-8", errors="ignore") as fh:
+                        if "com.android.application" in fh.read():
+                            r["mobile"].append({"tool": "Android (Gradle app)", "file": p})
+                except OSError:
+                    pass
             if f == "package.json":
                 try:
-                    scripts = json.load(open(os.path.join(dirpath, f))).get("scripts", {})
-                except (OSError, ValueError):
+                    with open(os.path.join(dirpath, f), encoding="utf-8") as fh:
+                        scripts = json.load(fh).get("scripts", {}) or {}
+                except (OSError, ValueError, AttributeError):
                     scripts = {}
                 for name in scripts:
                     if re.search(r"deploy|migrat|release|db:push|db:deploy", name):
@@ -149,8 +167,10 @@ def detect(root):
                 and not any(m["file"].startswith(os.path.dirname(here)) for m in r["migrations"] if os.path.dirname(here)):
             r["migrations"].append({"tool": "SQL files", "file": here,
                                     "deploy_cmd": "see package scripts (db:migrate / migrate)"})
-        if any(f.endswith(".xcodeproj") for f in dirnames):
-            r["mobile"].append({"tool": "Xcode project", "file": here})
+        for d in dirnames:
+            if d.endswith(".xcodeproj"):
+                r["mobile"].append({"tool": "Xcode project",
+                                    "file": os.path.join(here, d) if here != "." else d})
 
     r["databases"] = db_targets(root)
 
@@ -158,7 +178,7 @@ def detect(root):
     for line in remotes.splitlines():
         parts = line.split()
         if len(parts) >= 2 and parts[0] == "upstream":
-            r["upstream"] = re.sub(r"https://[^@/]+@", "https://", parts[1])
+            r["upstream"] = re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://).*@", r"\1", parts[1])
             break
 
     if r["compose"]:
