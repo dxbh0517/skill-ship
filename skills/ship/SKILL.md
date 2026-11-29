@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Take finished work all the way out — open the PR, get checks green, merge, then run the repo's post-merge steps (deploy, database migration on the right database, update the local instance or container, sync an upstream PR, cut an app build) and verify each one. Use when the user says "ship it", "create a PR and merge it", "PR and merge if checks pass", "merge and deploy", "merge and update the local version", "push the migration", or "redeploy". Not for multi-model orchestration (use signalbox).
+description: Take finished work all the way out — open the PR, get checks green, merge, then run the repo's post-merge steps (deploy, database migration on the right database, update the local instance or container, sync an upstream PR, cut an app build) and verify each one. Use when the user says "ship it", "create a PR and merge it", "PR and merge if checks pass", "merge and deploy", "merge and update the local version", "push the migration", or "redeploy". Not for only reviewing a PR or triaging its comments (pr-triage), auditing features or responsive layouts, writing code without merging, or multi-model orchestration (signalbox).
 ---
 
 # Ship
@@ -9,11 +9,25 @@ One request, one finished outcome: merged **and** live where it needs to be.
 The user should not have to send "now redeploy", "now push the migration",
 "now update the local container" as follow-ups.
 
-If `signalbox` is already running this task, it owns the PR; use only the
-post-merge part of this skill (step 5) after its merge.
+If signalbox (if installed) is already running this task, it owns the PR;
+use only the post-merge part of this skill (step 5) after its merge. For
+multi-model work around the ship, use signalbox if installed.
 
-"full stop" → stop at the merge gate, PR ready and unmerged, no post-merge
-steps. Otherwise invoking this skill authorizes the merge once the gate passes.
+"full stop" (also a closing "Full stop.") → go to the merge gate, leave the PR
+ready and unmerged, never merge, no post-merge steps. Otherwise invoking this
+skill authorizes the merge once the gate passes.
+
+## Harness notes
+
+| Need | T3 Code | Claude Code / Codex / Cursor |
+| --- | --- | --- |
+| Open / merge PR | `pull_request_create` / `pull_request_merge` | `gh pr create` / `gh pr merge` |
+| Wait on a PR | `watch_pull_request`, end turn | one background `gh pr checks <n> --watch` |
+| CI logs / rerun | `ci_logs` / `ci_rerun` | `gh run view <id> --log-failed` / `gh run rerun <id> --failed` |
+| Ask the user | question tool | AskUserQuestion, or a plain question, then stop |
+
+Scratch files (PR body drafts, logs) go to the harness scratchpad, else
+`${TMPDIR:-/tmp}/ship/<repo>-<YYYYmmdd-HHMM>/`.
 
 ## 1. Read the ship file
 
@@ -51,22 +65,48 @@ to commit it. Do not block the ship on that answer.
 
 ## 3. PR
 
-Follow the `file-pr` skill if installed (title from repo conventions, problem
-first, model and harness line at the end). Reuse an existing PR for the
-branch. In T3 Code use `pull_request_create`.
+Reuse an existing PR for the branch. Otherwise open a real PR (not a draft,
+so review bots run):
+
+- **Title:** follow the repo's conventions (recent merged PRs, git log). Say
+  why it matters, not the mechanism: "cut websocket frames by 70% with
+  gzip", not "negotiate permessage-deflate".
+- **Description:** problem first, from the user's request, in a sentence or
+  two; then what changed and how it was verified. Short, no file inventory.
+  End with one line naming the model(s) and harness that did the work,
+  e.g. `Created with <model> in <harness>.` Don't guess a model you can't see.
+- Check title and body for secrets and private details before submitting.
+- If `gh pr create` fails on the GraphQL rate limit, use REST:
+  `gh api repos/<owner>/<repo>/pulls -f title=... -f head=... -f base=... -F body=@<file>`.
 
 ## 4. Green and merge
 
 Handle what is already known (failed checks, conflicts, open review threads),
-then wait with one watcher (`watch_pull_request` in T3 Code; `babysit-pr`'s
-`pr-wait` elsewhere) and end the turn. On every wake follow the `pr-triage`
-skill: preview-deploy bot comments are not events; failed checks, conflicts,
-and real review findings are.
+then start **one** watcher per PR (see Harness notes) and end the turn. Never
+write a polling or `sleep` loop, and never run two watchers on the same PR.
+Restart the watcher after each push.
+
+On each wake (pr-triage if installed does this triage in depth):
+
+| Event | Do |
+| --- | --- |
+| Preview-deploy or other bot status comment | Not an event. End the turn silently. |
+| Check failed | Read the failed log. Repo bug → fix, push. Infra flake → rerun once. |
+| Review finding | Verify against the source. Real → fix. Not worth it → reply in one or two sentences with the concrete reason (file:line), resolve the thread. Keep the PR at the size the goal needs. |
+| Conflict / BEHIND | Rebase on the base, push, wait for green again. |
+| Required checks green | Check the merge gate below. |
+| Nothing actionable | End the turn without a message; never post "still waiting". |
+
+Only act on checks and comments newer than the latest push. A wake is news,
+not a merge decision. In T3 Code, `unwatch_pull_request` before stopping to
+hand off or ask a question.
 
 Merge gate, checked right after `git fetch`: required checks green on the
 latest head, no unresolved real findings, not BEHIND or DIRTY, no base commits
 since the last green run touching the PR's files. Then merge with the repo's
-usual method. Never bypass protection.
+usual method. Never bypass protection. If GraphQL is rate-limited, read the PR
+and checks over REST (`gh api repos/<owner>/<repo>/pulls/<n>`,
+`.../commits/<sha>/check-runs`).
 
 ## 5. Post-merge steps
 
