@@ -63,8 +63,9 @@ def clean_remote(url):
     m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*://)(.*)$", url)
     if m:
         scheme, rest = m.groups()
-        authority, slash, path = rest.partition("/")
-        return scheme + authority.rsplit("@", 1)[-1] + slash + path
+        # Split on the LAST '@' anywhere: a '/' inside the password must not
+        # hide userinfo. Losing an '@' in a path is acceptable; leaking is not.
+        return scheme + rest.rsplit("@", 1)[-1]
     # scp-style [user@]host:path — drop the user part entirely
     m = re.match(r"^[^/]*@([^@/:]+:.*)$", url)
     return m.group(1) if m else url

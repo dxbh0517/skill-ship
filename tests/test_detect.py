@@ -161,6 +161,8 @@ class UpstreamTests(Fixture):
             "https://x-access-token:T1@github.com/org/app.git?token=Q1": "https://github.com/org/app.git",
             "https://u:p@ss@github.com/org/app.git#frag": "https://github.com/org/app.git",
             "ssh://git:T2@github.com/org/app.git": "ssh://github.com/org/app.git",
+            "https://u:p/w@github.com/org/app.git": "https://github.com/org/app.git",
+            "https://u:p%40q@github.com/org/app.git": "https://github.com/org/app.git",
             "secrettoken@github.com:org/app.git": "github.com:org/app.git",
             "git@github.com:org/app.git": "github.com:org/app.git",
             "https://github.com/org/app.git": "https://github.com/org/app.git",
