@@ -1,0 +1,11 @@
+{
+  "name": "ship",
+  "title": "Ship",
+  "tagline": "PR, green checks, merge, then deploy, migrate and update every target, each one verified.",
+  "category": "pr-flow",
+  "version": "1.0.0",
+  "harnesses": ["claude-code", "codex", "cursor", "t3-code"],
+  "requires": ["git", "gh", "python3>=3.8"],
+  "works_with": ["pr-triage", "responsive-qa", "feature-audit", "signalbox"],
+  "triggers": ["ship it", "create a PR and merge it", "merge and deploy", "push the migration", "redeploy"]
+}

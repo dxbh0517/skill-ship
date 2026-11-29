@@ -1,0 +1,26 @@
+{
+  "should_trigger": [
+    "ship it",
+    "create a PR and merge it",
+    "open a PR and merge if checks pass",
+    "merge and deploy to production",
+    "merge this and update the local version in docker",
+    "push the migration to the prod database after merging",
+    "this is done, get it merged and redeploy",
+    "ship it, full stop",
+    "PR this, merge once green, then sync the upstream PR",
+    "merge and kick off the iOS build"
+  ],
+  "should_not_trigger": [
+    "review this PR",
+    "triage the review comments on PR #42",
+    "orchestrate this across a few models",
+    "check that every feature in the app still works",
+    "check the layout on mobile and tablet widths",
+    "write a migration that adds a users.email column",
+    "why did the Vercel build fail on my last deploy?",
+    "commit these changes locally, don't push",
+    "explain what this diff does",
+    "make the landing page look less generic"
+  ]
+}
