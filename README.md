@@ -1,5 +1,7 @@
 # skill-ship
 
+[![skills.sh](https://skills.sh/b/dxbh0517/skill-ship)](https://skills.sh/dxbh0517/skill-ship)
+
 An agent skill that takes finished work all the way out: opens the PR, gets
 checks green, merges, then runs the repo's post-merge steps (deploy, database
 migration on the right database, update the local container, sync an upstream
